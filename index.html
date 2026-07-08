@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>School Register</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --navy:#16233F;
+    --navy-2:#1F3258;
+    --paper:#FAF8F3;
+    --paper-2:#F1EDE2;
+    --ink:#2B2F38;
+    --ink-soft:#6B7080;
+    --gold:#B8892B;
+    --gold-soft:#E7C77A;
+    --line:#DCD5C4;
+    --red:#A33B2E;
+    --green:#3E6B4F;
+    --radius:3px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .paper-texture{
+    background-image:
+      linear-gradient(var(--paper-2) 1px, transparent 1px);
+    background-size: 100% 32px;
+  }
+  h1,h2,h3, .display{
+    font-family:'Source Serif 4', serif;
+    font-weight:600;
+    letter-spacing:-0.01em;
+  }
+  .mono{ font-family:'JetBrains Mono', monospace; letter-spacing:0.02em; }
+
+  /* ---- Login screen ---- */
+  #login-screen{
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+  }
+  .login-card{
+    width:100%;
+    max-width:380px;
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:40px 36px;
+    box-shadow:0 1px 3px rgba(22,35,63,0.08);
+  }
+  .login-stamp{
+    width:56px;height:56px;
+    border:2px solid var(--navy);
+    border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Source Serif 4',serif;
+    font-weight:700;
+    font-size:22px;
+    color:var(--navy);
+    margin-bottom:20px;
+  }
+  .login-card h1{ font-size:24px; margin:0 0 6px; color:var(--navy);}
+  .login-card p.sub{ color:var(--ink-soft); font-size:14px; margin:0 0 28px;}
+  label{ font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:var(--ink-soft); display:block; margin-bottom:6px;}
+  input[type=email], input[type=password], input[type=text], input[type=date], input[type=time], input[type=number], select, textarea{
+    width:100%;
+    padding:11px 12px;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    font-family:'Inter',sans-serif;
+    font-size:14px;
+    background:#fff;
+    color:var(--ink);
+    margin-bottom:18px;
+  }
+  input:focus, select:focus, textarea:focus{
+    outline:2px solid var(--gold-soft);
+    outline-offset:1px;
+    border-color:var(--gold);
+  }
+  button{
+    font-family:'Inter',sans-serif;
+    font-weight:600;
+    font-size:14px;
+    cursor:pointer;
+    border:none;
+    border-radius:var(--radius);
+  }
+  .btn-primary{
+    width:100%;
+    background:var(--navy);
+    color:#fff;
+    padding:12px;
+  }
+  .btn-primary:hover{ background:var(--navy-2); }
+  .btn-secondary{
+    background:transparent;
+    color:var(--navy);
+    border:1px solid var(--line);
+    padding:9px 16px;
+  }
+  .btn-secondary:hover{ border-color:var(--navy); }
+  #login-error{ color:var(--red); font-size:13px; margin-top:14px; display:none;}
+
+  /* ---- App shell ---- */
+  #app{ display:none; min-height:100vh; }
+  header.topbar{
+    background:var(--navy);
+    color:#fff;
+    padding:0 28px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    height:64px;
+  }
+  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand .mark{
+    width:32px;height:32px;border:1.5px solid var(--gold-soft);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Source Serif 4',serif; font-weight:700; color:var(--gold-soft); font-size:14px;
+  }
+  .brand .name{ font-family:'Source Serif 4',serif; font-size:17px; font-weight:600; }
+  .brand .name span{ color:var(--gold-soft); }
+  .topbar .who{ font-size:13px; color:#C9D0E0; display:flex; align-items:center; gap:16px;}
+  .topbar .who button{ background:transparent; color:#C9D0E0; border:1px solid rgba(255,255,255,0.25); padding:7px 14px; font-size:12px;}
+  .topbar .who button:hover{ color:#fff; border-color:#fff; }
+
+  nav.tabs{
+    display:flex;
+    gap:2px;
+    background:var(--paper-2);
+    padding:0 28px;
+    border-bottom:1px solid var(--line);
+  }
+  nav.tabs button{
+    background:transparent;
+    padding:14px 18px;
+    font-size:13px;
+    color:var(--ink-soft);
+    border-bottom:2px solid transparent;
+    text-transform:uppercase;
+    letter-spacing:0.05em;
+  }
+  nav.tabs button.active{ color:var(--navy); border-bottom-color:var(--gold); font-weight:700;}
+  nav.tabs button:hover:not(.active){ color:var(--ink); }
+
+  main{ max-width:1080px; margin:0 auto; padding:32px 28px 80px; }
+  .section-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:22px; flex-wrap:wrap; gap:10px;}
+  .section-head h2{ font-size:26px; color:var(--navy); margin:0;}
+  .section-head .eyebrow{ font-size:11px; text-transform:uppercase; letter-spacing:0.1em; color:var(--gold); font-weight:700; margin-bottom:4px; display:block;}
+
+  .panel{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:24px;
+    margin-bottom:24px;
+  }
+  .panel h3{ font-size:15px; margin:0 0 18px; color:var(--navy); text-transform:uppercase; letter-spacing:0.04em; font-weight:700;}
+  .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:0 16px; }
+  .grid3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:0 16px; }
+  @media(max-width:680px){ .grid2, .grid3{ grid-template-columns:1fr; } main{padding:20px 16px 60px;} header.topbar{padding:0 16px;} nav.tabs{padding:0 16px; overflow-x:auto;} }
+
+  table{ width:100%; border-collapse:collapse; font-size:13.5px; }
+  thead th{
+    text-align:left;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.05em;
+    color:var(--ink-soft);
+    border-bottom:1px solid var(--line);
+    padding:0 10px 10px;
+    font-weight:600;
+  }
+  tbody td{ padding:12px 10px; border-bottom:1px solid #EFEBE0; vertical-align:top;}
+  tbody tr:hover{ background:#FCFAF5; }
+  .empty-row td{ text-align:center; color:var(--ink-soft); padding:40px 10px; font-style:italic; }
+
+  .stamp{
+    display:inline-block;
+    font-family:'JetBrains Mono',monospace;
+    font-size:10.5px;
+    font-weight:600;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    padding:3px 9px;
+    border-radius:2px;
+    border:1.5px solid transparent;
+  }
+  .stamp.done{ color:var(--green); border-color:var(--green); background:rgba(62,107,79,0.06); }
+  .stamp.pending{ color:var(--gold); border-color:var(--gold); background:rgba(184,137,43,0.08); }
+  .stamp.open{ color:var(--red); border-color:var(--red); background:rgba(163,59,46,0.06); }
+
+  .toast{
+    position:fixed; bottom:24px; right:24px;
+    background:var(--navy); color:#fff;
+    padding:12px 18px; border-radius:var(--radius);
+    font-size:13px; opacity:0; transform:translateY(8px);
+    transition:all .25s ease; pointer-events:none; z-index:50;
+  }
+  .toast.show{ opacity:1; transform:translateY(0); }
+  .helper{ font-size:12px; color:var(--ink-soft); margin-top:-10px; margin-bottom:18px;}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-screen" class="paper-texture">
+  <div class="login-card">
+    <div class="login-stamp">SR</div>
+    <h1>School Register</h1>
+    <p class="sub">Sign in with the staff account provided to you.</p>
+    <form id="login-form">
+      <label for="email">Email</label>
+      <input type="email" id="email" required autocomplete="username">
+      <label for="password">Password</label>
+      <input type="password" id="password" required autocomplete="current-password">
+      <button type="submit" class="btn-primary">Sign in</button>
+      <p id="login-error"></p>
+    </form>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">SR</div>
+      <div class="name">School <span>Register</span></div>
+    </div>
+    <div class="who">
+      <span id="who-email"></span>
+      <button id="signout-btn">Sign out</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="housekeeping">Housekeeping</button>
+    <button class="tab-btn" data-tab="repairs">Vehicle Repairs</button>
+    <button class="tab-btn" data-tab="electricity">Electricity Log</button>
+  </nav>
+
+  <main>
+
+    <!-- HOUSEKEEPING -->
+    <section id="tab-housekeeping" class="tab-panel">
+      <div class="section-head">
+        <div><span class="eyebrow">Daily record</span><h2>Housekeeping Checklist</h2></div>
+      </div>
+      <div class="panel">
+        <h3>Log a check</h3>
+        <form id="hk-form">
+          <div class="grid3">
+            <div>
+              <label>Area</label>
+              <input type="text" id="hk-area" placeholder="e.g. Classroom 4B" required>
+            </div>
+            <div>
+              <label>Task</label>
+              <input type="text" id="hk-task" placeholder="e.g. Floor mopping" required>
+            </div>
+            <div>
+              <label>Checked by</label>
+              <input type="text" id="hk-by" placeholder="Staff name" required>
+            </div>
+          </div>
+          <div class="grid3">
+            <div>
+              <label>Date</label>
+              <input type="date" id="hk-date" required>
+            </div>
+            <div>
+              <label>Status</label>
+              <select id="hk-status">
+                <option value="done">Done</option>
+                <option value="pending">Pending</option>
+              </select>
+            </div>
+            <div>
+              <label>Notes (optional)</label>
+              <input type="text" id="hk-notes" placeholder="Any issue found">
+            </div>
+          </div>
+          <button type="submit" class="btn-secondary">Add entry</button>
+        </form>
+      </div>
+      <div class="panel">
+        <h3>Recent entries</h3>
+        <table>
+          <thead><tr><th>Date</th><th>Area</th><th>Task</th><th>Checked by</th><th>Status</th><th>Notes</th></tr></thead>
+          <tbody id="hk-table"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- REPAIRS -->
+    <section id="tab-repairs" class="tab-panel" style="display:none">
+      <div class="section-head">
+        <div><span class="eyebrow">Fleet record</span><h2>Vehicle Repair Database</h2></div>
+      </div>
+      <div class="panel">
+        <h3>Log a repair</h3>
+        <form id="rp-form">
+          <div class="grid3">
+            <div>
+              <label>Vehicle number</label>
+              <input type="text" id="rp-vehicle" placeholder="e.g. WB 51 A 1234" required>
+            </div>
+            <div>
+              <label>Issue reported</label>
+              <input type="text" id="rp-issue" placeholder="e.g. Brake pads worn" required>
+            </div>
+            <div>
+              <label>Date reported</label>
+              <input type="date" id="rp-date-reported" required>
+            </div>
+          </div>
+          <div class="grid3">
+            <div>
+              <label>Status</label>
+              <select id="rp-status">
+                <option value="open">Open</option>
+                <option value="pending">In progress</option>
+                <option value="done">Fixed</option>
+              </select>
+            </div>
+            <div>
+              <label>Cost (₹, optional)</label>
+              <input type="number" id="rp-cost" placeholder="0">
+            </div>
+            <div>
+              <label>Notes (optional)</label>
+              <input type="text" id="rp-notes" placeholder="Mechanic / parts used">
+            </div>
+          </div>
+          <button type="submit" class="btn-secondary">Add entry</button>
+        </form>
+      </div>
+      <div class="panel">
+        <h3>Repair history</h3>
+        <table>
+          <thead><tr><th>Reported</th><th>Vehicle</th><th>Issue</th><th>Status</th><th>Cost</th><th>Notes</th></tr></thead>
+          <tbody id="rp-table"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ELECTRICITY -->
+    <section id="tab-electricity" class="tab-panel" style="display:none">
+      <div class="section-head">
+        <div><span class="eyebrow">Utility record</span><h2>Electricity Outage Log</h2></div>
+      </div>
+      <div class="panel">
+        <h3>Log an outage</h3>
+        <form id="el-form">
+          <div class="grid3">
+            <div>
+              <label>Date</label>
+              <input type="date" id="el-date" required>
+            </div>
+            <div>
+              <label>Power went off</label>
+              <input type="time" id="el-off" required>
+            </div>
+            <div>
+              <label>Power came back</label>
+              <input type="time" id="el-on">
+            </div>
+          </div>
+          <label>Notes (optional)</label>
+          <input type="text" id="el-notes" placeholder="e.g. Whole campus / Block B only">
+          <button type="submit" class="btn-secondary">Add entry</button>
+        </form>
+      </div>
+      <div class="panel">
+        <h3>Outage history</h3>
+        <table>
+          <thead><tr><th>Date</th><th>Off</th><th>On</th><th>Duration</th><th>Notes</th></tr></thead>
+          <tbody id="el-table"><tr class="empty-row"><td colspan="5">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   SETUP REQUIRED: paste your Supabase project URL + anon key
+   (Settings on this file are explained in the setup guide)
+========================================================= */
+const SUPABASE_URL = "https://kqxecmmvgoctjpgiotzl.supabase.co/rest/v1/";
+const SUPABASE_ANON_KEY = "https://kqxecmmvgoctjpgiotzl.supabase.co/rest/v1/";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+/* ---------- AUTH ---------- */
+const loginScreen = document.getElementById('login-screen');
+const appScreen = document.getElementById('app');
+const loginForm = document.getElementById('login-form');
+const loginError = document.getElementById('login-error');
+
+async function checkSession(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(session){ enterApp(session); } else { loginScreen.style.display='flex'; appScreen.style.display='none'; }
+}
+
+loginForm.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  loginError.style.display='none';
+  const email = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if(error){
+    loginError.textContent = "Sign in failed — check the email and password.";
+    loginError.style.display='block';
+    return;
+  }
+  enterApp(data.session);
+});
+
+document.getElementById('signout-btn').addEventListener('click', async ()=>{
+  await sb.auth.signOut();
+  location.reload();
+});
+
+function enterApp(session){
+  loginScreen.style.display='none';
+  appScreen.style.display='block';
+  document.getElementById('who-email').textContent = session.user.email;
+  loadHousekeeping();
+  loadRepairs();
+  loadElectricity();
+}
+
+checkSession();
+
+/* ---------- TABS ---------- */
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.tab-panel').forEach(p=>p.style.display='none');
+    document.getElementById('tab-'+btn.dataset.tab).style.display='block';
+  });
+});
+
+/* ---------- helpers ---------- */
+function fmtDate(d){
+  if(!d) return '—';
+  const dt = new Date(d+'T00:00:00');
+  return dt.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+}
+function stampHtml(status){
+  const map = { done:'done', pending:'pending', open:'open' };
+  const label = { done:'Done', pending:'Pending', open:'Open' };
+  const cls = map[status] || 'pending';
+  return `<span class="stamp ${cls}">${label[status] || status}</span>`;
+}
+function esc(s){
+  return (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---------- HOUSEKEEPING ---------- */
+const hkForm = document.getElementById('hk-form');
+hkForm.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const entry = {
+    area: document.getElementById('hk-area').value.trim(),
+    task: document.getElementById('hk-task').value.trim(),
+    checked_by: document.getElementById('hk-by').value.trim(),
+    entry_date: document.getElementById('hk-date').value,
+    status: document.getElementById('hk-status').value,
+    notes: document.getElementById('hk-notes').value.trim()
+  };
+  const { error } = await sb.from('housekeeping_checks').insert(entry);
+  if(error){ showToast('Could not save — ' + error.message); return; }
+  hkForm.reset();
+  showToast('Entry added');
+  loadHousekeeping();
+});
+
+async function loadHousekeeping(){
+  const tbody = document.getElementById('hk-table');
+  const { data, error } = await sb.from('housekeeping_checks').select('*').order('entry_date', {ascending:false}).order('created_at', {ascending:false}).limit(100);
+  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">Could not load — ${esc(error.message)}</td></tr>`; return; }
+  if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No entries yet. Add the first one above.</td></tr>`; return; }
+  tbody.innerHTML = data.map(r => `
+    <tr>
+      <td>${fmtDate(r.entry_date)}</td>
+      <td>${esc(r.area)}</td>
+      <td>${esc(r.task)}</td>
+      <td>${esc(r.checked_by)}</td>
+      <td>${stampHtml(r.status)}</td>
+      <td>${esc(r.notes) || '—'}</td>
+    </tr>`).join('');
+}
+
+/* ---------- REPAIRS ---------- */
+const rpForm = document.getElementById('rp-form');
+rpForm.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const entry = {
+    vehicle_number: document.getElementById('rp-vehicle').value.trim(),
+    issue: document.getElementById('rp-issue').value.trim(),
+    date_reported: document.getElementById('rp-date-reported').value,
+    status: document.getElementById('rp-status').value,
+    cost: document.getElementById('rp-cost').value ? Number(document.getElementById('rp-cost').value) : null,
+    notes: document.getElementById('rp-notes').value.trim()
+  };
+  const { error } = await sb.from('vehicle_repairs').insert(entry);
+  if(error){ showToast('Could not save — ' + error.message); return; }
+  rpForm.reset();
+  showToast('Entry added');
+  loadRepairs();
+});
+
+async function loadRepairs(){
+  const tbody = document.getElementById('rp-table');
+  const { data, error } = await sb.from('vehicle_repairs').select('*').order('date_reported', {ascending:false}).order('created_at', {ascending:false}).limit(100);
+  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">Could not load — ${esc(error.message)}</td></tr>`; return; }
+  if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No entries yet. Add the first one above.</td></tr>`; return; }
+  tbody.innerHTML = data.map(r => `
+    <tr>
+      <td>${fmtDate(r.date_reported)}</td>
+      <td>${esc(r.vehicle_number)}</td>
+      <td>${esc(r.issue)}</td>
+      <td>${stampHtml(r.status)}</td>
+      <td>${r.cost != null ? '₹'+r.cost : '—'}</td>
+      <td>${esc(r.notes) || '—'}</td>
+    </tr>`).join('');
+}
+
+/* ---------- ELECTRICITY ---------- */
+const elForm = document.getElementById('el-form');
+elForm.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const entry = {
+    entry_date: document.getElementById('el-date').value,
+    time_off: document.getElementById('el-off').value,
+    time_on: document.getElementById('el-on').value || null,
+    notes: document.getElementById('el-notes').value.trim()
+  };
+  const { error } = await sb.from('electricity_logs').insert(entry);
+  if(error){ showToast('Could not save — ' + error.message); return; }
+  elForm.reset();
+  showToast('Entry added');
+  loadElectricity();
+});
+
+function duration(off, on){
+  if(!off || !on) return '—';
+  const [oh, om] = off.split(':').map(Number);
+  const [nh, nm] = on.split(':').map(Number);
+  let mins = (nh*60+nm) - (oh*60+om);
+  if(mins < 0) mins += 24*60;
+  const h = Math.floor(mins/60), m = mins%60;
+  return (h>0? h+'h ':'') + m+'m';
+}
+
+async function loadElectricity(){
+  const tbody = document.getElementById('el-table');
+  const { data, error } = await sb.from('electricity_logs').select('*').order('entry_date', {ascending:false}).order('created_at', {ascending:false}).limit(100);
+  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="5">Could not load — ${esc(error.message)}</td></tr>`; return; }
+  if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="5">No entries yet. Add the first one above.</td></tr>`; return; }
+  tbody.innerHTML = data.map(r => `
+    <tr>
+      <td>${fmtDate(r.entry_date)}</td>
+      <td>${r.time_off || '—'}</td>
+      <td>${r.time_on || '—'}</td>
+      <td>${duration(r.time_off, r.time_on)}</td>
+      <td>${esc(r.notes) || '—'}</td>
+    </tr>`).join('');
+}
+</script>
+</body>
+</html>
