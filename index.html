@@ -249,6 +249,7 @@
     <button class="tab-btn active" data-tab="housekeeping">Housekeeping</button>
     <button class="tab-btn" data-tab="repairs">Vehicle Repairs</button>
     <button class="tab-btn" data-tab="electricity">Electricity Log</button>
+    <button class="tab-btn" data-tab="waterflow">Water Flow</button>
   </nav>
 
   <main>
@@ -392,6 +393,23 @@
       </div>
     </section>
 
+    <!-- WATER FLOW -->
+    <section id="tab-waterflow" class="tab-panel" style="display:none">
+      <div class="section-head">
+        <div><span class="eyebrow">Live map</span><h2>Water Flow — Affected Areas</h2></div>
+        <a href="https://water-flow-map-vercel.vercel.app" target="_blank" rel="noopener" class="btn-secondary" style="text-decoration:none;display:inline-block;">Open in new tab ↗</a>
+      </div>
+      <div class="panel" style="padding:0;overflow:hidden;">
+        <iframe
+          src="https://water-flow-map-vercel.vercel.app"
+          title="Water Flow Affected Areas map"
+          style="width:100%;height:640px;border:0;display:block;"
+          loading="lazy">
+        </iframe>
+      </div>
+      <p class="helper">If the map doesn't appear above, use the "Open in new tab" button — some sites block embedding for security reasons.</p>
+    </section>
+
   </main>
 </div>
 
@@ -399,12 +417,32 @@
 
 <script>
 /* =========================================================
-   SETUP REQUIRED: paste your Supabase project URL + anon key
-   (Settings on this file are explained in the setup guide)
+   SETUP REQUIRED — fill in these three lines:
+   1) Supabase project URL + anon key (for login only)
+   2) Your Google Apps Script "exec" URL (for data storage)
+   (Explained step by step in the setup guide)
 ========================================================= */
-const SUPABASE_URL = "https://kqxecmmvgoctjpgiotzl.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtxeGVjbW12Z29jdGpwZ2lvdHpsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0OTQ4NzIsImV4cCI6MjA5OTA3MDg3Mn0._923lFcaQpMtmBEQwXhPn-qtvx44J9ioyKcJ-cNX_jY";
+const SUPABASE_URL = "YOUR_SUPABASE_URL";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const GAS_URL = "YOUR_GOOGLE_APPS_SCRIPT_URL";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let currentToken = null;
+let currentRole = "staff";
+
+async function gasList(table){
+  const url = `${GAS_URL}?action=list&table=${encodeURIComponent(table)}&token=${encodeURIComponent(currentToken)}`;
+  const res = await fetch(url);
+  return res.json();
+}
+async function gasInsert(table, data){
+  const res = await fetch(GAS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action:'insert', table, token: currentToken, data })
+  });
+  return res.json();
+}
 
 function showToast(msg){
   const t = document.getElementById('toast');
@@ -446,7 +484,19 @@ document.getElementById('signout-btn').addEventListener('click', async ()=>{
 function enterApp(session){
   loginScreen.style.display='none';
   appScreen.style.display='block';
-  document.getElementById('who-email').textContent = session.user.email;
+  currentToken = session.access_token;
+  currentRole = (session.user.user_metadata && session.user.user_metadata.role) || 'staff';
+  document.getElementById('who-email').textContent = session.user.email + (currentRole === 'dept_head' ? ' (Dept Head)' : ' (View only)');
+  if(currentRole !== 'dept_head'){
+    document.querySelectorAll('#hk-form, #rp-form, #el-form').forEach(f=>{
+      f.style.display='none';
+      const note = document.createElement('p');
+      note.className='helper';
+      note.style.marginTop='0';
+      note.textContent = 'Only the department head can add entries. You have view access.';
+      f.parentElement.insertBefore(note, f);
+    });
+  }
   loadHousekeeping();
   loadRepairs();
   loadElectricity();
@@ -492,8 +542,8 @@ hkForm.addEventListener('submit', async (e)=>{
     status: document.getElementById('hk-status').value,
     notes: document.getElementById('hk-notes').value.trim()
   };
-  const { error } = await sb.from('housekeeping_checks').insert(entry);
-  if(error){ showToast('Could not save — ' + error.message); return; }
+  const result = await gasInsert('housekeeping', entry);
+  if(result.error){ showToast('Could not save — ' + result.error); return; }
   hkForm.reset();
   showToast('Entry added');
   loadHousekeeping();
@@ -501,8 +551,9 @@ hkForm.addEventListener('submit', async (e)=>{
 
 async function loadHousekeeping(){
   const tbody = document.getElementById('hk-table');
-  const { data, error } = await sb.from('housekeeping_checks').select('*').order('entry_date', {ascending:false}).order('created_at', {ascending:false}).limit(100);
-  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">Could not load — ${esc(error.message)}</td></tr>`; return; }
+  const result = await gasList('housekeeping');
+  const data = result.data, error = result.error;
+  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">Could not load — ${esc(error)}</td></tr>`; return; }
   if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No entries yet. Add the first one above.</td></tr>`; return; }
   tbody.innerHTML = data.map(r => `
     <tr>
@@ -527,8 +578,8 @@ rpForm.addEventListener('submit', async (e)=>{
     cost: document.getElementById('rp-cost').value ? Number(document.getElementById('rp-cost').value) : null,
     notes: document.getElementById('rp-notes').value.trim()
   };
-  const { error } = await sb.from('vehicle_repairs').insert(entry);
-  if(error){ showToast('Could not save — ' + error.message); return; }
+  const result = await gasInsert('repairs', entry);
+  if(result.error){ showToast('Could not save — ' + result.error); return; }
   rpForm.reset();
   showToast('Entry added');
   loadRepairs();
@@ -536,8 +587,9 @@ rpForm.addEventListener('submit', async (e)=>{
 
 async function loadRepairs(){
   const tbody = document.getElementById('rp-table');
-  const { data, error } = await sb.from('vehicle_repairs').select('*').order('date_reported', {ascending:false}).order('created_at', {ascending:false}).limit(100);
-  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">Could not load — ${esc(error.message)}</td></tr>`; return; }
+  const result = await gasList('repairs');
+  const data = result.data, error = result.error;
+  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">Could not load — ${esc(error)}</td></tr>`; return; }
   if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No entries yet. Add the first one above.</td></tr>`; return; }
   tbody.innerHTML = data.map(r => `
     <tr>
@@ -560,8 +612,8 @@ elForm.addEventListener('submit', async (e)=>{
     time_on: document.getElementById('el-on').value || null,
     notes: document.getElementById('el-notes').value.trim()
   };
-  const { error } = await sb.from('electricity_logs').insert(entry);
-  if(error){ showToast('Could not save — ' + error.message); return; }
+  const result = await gasInsert('electricity', entry);
+  if(result.error){ showToast('Could not save — ' + result.error); return; }
   elForm.reset();
   showToast('Entry added');
   loadElectricity();
@@ -579,8 +631,9 @@ function duration(off, on){
 
 async function loadElectricity(){
   const tbody = document.getElementById('el-table');
-  const { data, error } = await sb.from('electricity_logs').select('*').order('entry_date', {ascending:false}).order('created_at', {ascending:false}).limit(100);
-  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="5">Could not load — ${esc(error.message)}</td></tr>`; return; }
+  const result = await gasList('electricity');
+  const data = result.data, error = result.error;
+  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="5">Could not load — ${esc(error)}</td></tr>`; return; }
   if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="5">No entries yet. Add the first one above.</td></tr>`; return; }
   tbody.innerHTML = data.map(r => `
     <tr>
