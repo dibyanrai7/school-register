@@ -186,6 +186,7 @@
   tbody td{ padding:12px 10px; border-bottom:1px solid #EFEBE0; vertical-align:top;}
   tbody tr:hover{ background:#FCFAF5; }
   .empty-row td{ text-align:center; color:var(--ink-soft); padding:40px 10px; font-style:italic; }
+  .error-row td{ text-align:center; color:var(--red); padding:40px 10px; }
 
   .stamp{
     display:inline-block;
@@ -211,6 +212,17 @@
   }
   .toast.show{ opacity:1; transform:translateY(0); }
   .helper{ font-size:12px; color:var(--ink-soft); margin-top:-10px; margin-bottom:18px;}
+
+  .config-banner{
+    background:rgba(163,59,46,0.08);
+    border:1px solid var(--red);
+    border-radius:var(--radius);
+    color:var(--red);
+    font-size:13px;
+    padding:12px 16px;
+    margin-bottom:24px;
+    display:none;
+  }
 </style>
 </head>
 <body>
@@ -253,6 +265,8 @@
   </nav>
 
   <main>
+
+    <div id="config-banner" class="config-banner"></div>
 
     <!-- HOUSEKEEPING -->
     <section id="tab-housekeeping" class="tab-panel">
@@ -424,24 +438,43 @@
 ========================================================= */
 const SUPABASE_URL = "https://kqxecmmvgoctjpgiotzl.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtxeGVjbW12Z29jdGpwZ2lvdHpsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0OTQ4NzIsImV4cCI6MjA5OTA3MDg3Mn0._923lFcaQpMtmBEQwXhPn-qtvx44J9ioyKcJ-cNX_jY";
-const GAS_URL = "YOUR_GOOGLE_APPS_SCRIPT_URL";
+const GAS_URL = "YOUR_GOOGLE_APPS_SCRIPT_URL"; /* <-- paste your Apps Script deployment URL here (ends in /exec) */
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+/* FIX #2 (part 1): detect an unconfigured / invalid Apps Script URL up front,
+   instead of letting every fetch silently fail and freeze on "Loading…". */
+const GAS_CONFIGURED = /^https:\/\/script\.google(?:usercontent)?\.com\/.+\/exec/.test(GAS_URL);
+const GAS_SETUP_MSG = 'Data storage is not connected: the GAS_URL in this file is still a placeholder. Paste your Google Apps Script deployment URL (the one ending in /exec) into GAS_URL near the top of the <script> section.';
 
 let currentToken = null;
 let currentRole = "staff";
 
+/* FIX #2 (part 2): every network call is wrapped in try/catch and always
+   returns a { data } or { error } object, so the tables can never get stuck. */
 async function gasList(table){
-  const url = `${GAS_URL}?action=list&table=${encodeURIComponent(table)}&token=${encodeURIComponent(currentToken)}`;
-  const res = await fetch(url);
-  return res.json();
+  if(!GAS_CONFIGURED) return { error: GAS_SETUP_MSG };
+  try{
+    const url = `${GAS_URL}?action=list&table=${encodeURIComponent(table)}&token=${encodeURIComponent(currentToken)}`;
+    const res = await fetch(url);
+    if(!res.ok) return { error: `Server responded with status ${res.status}` };
+    return await res.json();
+  }catch(err){
+    return { error: err.message || 'Network error while loading data' };
+  }
 }
 async function gasInsert(table, data){
-  const res = await fetch(GAS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action:'insert', table, token: currentToken, data })
-  });
-  return res.json();
+  if(!GAS_CONFIGURED) return { error: GAS_SETUP_MSG };
+  try{
+    const res = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action:'insert', table, token: currentToken, data })
+    });
+    if(!res.ok) return { error: `Server responded with status ${res.status}` };
+    return await res.json();
+  }catch(err){
+    return { error: err.message || 'Network error while saving' };
+  }
 }
 
 function showToast(msg){
@@ -481,12 +514,36 @@ document.getElementById('signout-btn').addEventListener('click', async ()=>{
   location.reload();
 });
 
-function enterApp(session){
+/* Accounts that always get full (dept head) access, regardless of metadata */
+const ADMIN_EMAILS = ["dibyanrai7@gmail.com"];
+
+/* FIX #1 (part 1): admin allowlist first, then app_metadata (set by an
+   admin, cannot be changed by the user), then user_metadata. */
+function resolveRole(user){
+  if(!user) return 'staff';
+  if(user.email && ADMIN_EMAILS.includes(user.email.toLowerCase())) return 'dept_head';
+  return (user.app_metadata && user.app_metadata.role)
+      || (user.user_metadata && user.user_metadata.role)
+      || 'staff';
+}
+
+async function enterApp(session){
   loginScreen.style.display='none';
   appScreen.style.display='block';
   currentToken = session.access_token;
-  currentRole = (session.user.user_metadata && session.user.user_metadata.role) || 'staff';
-  document.getElementById('who-email').textContent = session.user.email + (currentRole === 'dept_head' ? ' (Dept Head)' : ' (View only)');
+
+  /* FIX #1 (part 2): re-fetch the user from the auth server so a role that
+     was added AFTER this session's JWT was issued is picked up immediately,
+     instead of reading stale metadata from the cached token. */
+  let user = session.user;
+  try{
+    const { data } = await sb.auth.getUser();
+    if(data && data.user) user = data.user;
+  }catch(e){ /* fall back to the session's cached user */ }
+
+  currentRole = resolveRole(user);
+  document.getElementById('who-email').textContent = user.email + (currentRole === 'dept_head' ? ' (Dept Head)' : ' (View only)');
+
   if(currentRole !== 'dept_head'){
     document.querySelectorAll('#hk-form, #rp-form, #el-form').forEach(f=>{
       f.style.display='none';
@@ -497,6 +554,14 @@ function enterApp(session){
       f.parentElement.insertBefore(note, f);
     });
   }
+
+  /* FIX #2 (part 3): show a clear setup banner instead of a silent failure. */
+  if(!GAS_CONFIGURED){
+    const banner = document.getElementById('config-banner');
+    banner.textContent = GAS_SETUP_MSG;
+    banner.style.display = 'block';
+  }
+
   loadHousekeeping();
   loadRepairs();
   loadElectricity();
@@ -553,7 +618,7 @@ async function loadHousekeeping(){
   const tbody = document.getElementById('hk-table');
   const result = await gasList('housekeeping');
   const data = result.data, error = result.error;
-  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">Could not load — ${esc(error)}</td></tr>`; return; }
+  if(error){ tbody.innerHTML = `<tr class="error-row"><td colspan="6">Could not load — ${esc(error)}</td></tr>`; return; }
   if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No entries yet. Add the first one above.</td></tr>`; return; }
   tbody.innerHTML = data.map(r => `
     <tr>
@@ -589,7 +654,7 @@ async function loadRepairs(){
   const tbody = document.getElementById('rp-table');
   const result = await gasList('repairs');
   const data = result.data, error = result.error;
-  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">Could not load — ${esc(error)}</td></tr>`; return; }
+  if(error){ tbody.innerHTML = `<tr class="error-row"><td colspan="6">Could not load — ${esc(error)}</td></tr>`; return; }
   if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="6">No entries yet. Add the first one above.</td></tr>`; return; }
   tbody.innerHTML = data.map(r => `
     <tr>
@@ -633,7 +698,7 @@ async function loadElectricity(){
   const tbody = document.getElementById('el-table');
   const result = await gasList('electricity');
   const data = result.data, error = result.error;
-  if(error){ tbody.innerHTML = `<tr class="empty-row"><td colspan="5">Could not load — ${esc(error)}</td></tr>`; return; }
+  if(error){ tbody.innerHTML = `<tr class="error-row"><td colspan="5">Could not load — ${esc(error)}</td></tr>`; return; }
   if(!data || data.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="5">No entries yet. Add the first one above.</td></tr>`; return; }
   tbody.innerHTML = data.map(r => `
     <tr>
