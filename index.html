@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   :root{
     --navy:#16233F;
@@ -223,21 +224,7 @@
     margin-bottom:24px;
     display:none;
   }
-  .alert-banner{
-    border-radius:var(--radius);
-    font-size:13px;
-    padding:12px 16px;
-    margin-bottom:24px;
-    display:none;
-    border:1px solid var(--gold);
-    background:rgba(184,137,43,0.08);
-    color:#8a6620;
-  }
-  .alert-banner.danger{
-    border-color:var(--red);
-    background:rgba(163,59,46,0.08);
-    color:var(--red);
-  }
+
 </style>
 </head>
 <body>
@@ -390,78 +377,87 @@
     <!-- TIRES -->
     <section id="tab-tires" class="tab-panel" style="display:none">
       <div class="section-head">
-        <div><span class="eyebrow">Fleet record</span><h2>Bus Tire Tracking</h2></div>
+        <div><span class="eyebrow">Fleet record</span><h2>Bus / Vehicle Tyre Tracking</h2></div>
       </div>
-      <div id="tire-alert-banner" class="alert-banner"></div>
       <div class="panel">
-        <h3>Log a tire check</h3>
+        <h3 id="tr-form-title">Log a tyre transaction</h3>
         <form id="tr-form">
+          <input type="hidden" id="tr-id" value="">
           <div class="grid3">
             <div>
-              <label>Vehicle number</label>
-              <input type="text" id="tr-vehicle" placeholder="e.g. WB 51 A 1234" required>
+              <label>Date</label>
+              <input type="date" id="tr-date" required>
             </div>
             <div>
-              <label>Tire position</label>
-              <select id="tr-position">
-                <option value="front_left">Front Left</option>
-                <option value="front_right">Front Right</option>
-                <option value="rear_left">Rear Left</option>
-                <option value="rear_right">Rear Right</option>
-                <option value="rear_left_inner">Rear Left Inner</option>
-                <option value="rear_right_inner">Rear Right Inner</option>
-                <option value="spare">Spare</option>
+              <label>Vehicle No</label>
+              <input type="text" id="tr-vehicle" placeholder="e.g. SK01B0506" required>
+            </div>
+            <div>
+              <label>Vehicle type</label>
+              <input type="text" id="tr-vtype" placeholder="e.g. Bus" required>
+            </div>
+          </div>
+          <div class="grid3">
+            <div>
+              <label>Service type</label>
+              <select id="tr-service-type">
+                <option value="new">New</option>
+                <option value="resoling">Resoling</option>
+                <option value="new_tube">New Tube</option>
               </select>
             </div>
             <div>
-              <label>Inspection date</label>
-              <input type="date" id="tr-inspection-date" required>
+              <label>Vendor</label>
+              <input type="text" id="tr-vendor" placeholder="e.g. Mohan Thapa">
+            </div>
+            <div>
+              <label>Bill / Vch No</label>
+              <input type="text" id="tr-bill-no" placeholder="e.g. 857/858">
             </div>
           </div>
+          <label>Description</label>
+          <input type="text" id="tr-description" placeholder="e.g. 2 new tyres for the year">
           <div class="grid3">
             <div>
-              <label>Tread depth (mm)</label>
-              <input type="number" step="0.1" id="tr-tread" placeholder="e.g. 4.5" required>
+              <label>Amount (₹)</label>
+              <input type="number" id="tr-amount" placeholder="0" required>
             </div>
             <div>
-              <label>Odometer (km, optional)</label>
-              <input type="number" id="tr-odometer" placeholder="e.g. 82150">
+              <label>Payment date (optional)</label>
+              <input type="date" id="tr-payment-date">
             </div>
             <div>
-              <label>Status</label>
-              <select id="tr-status">
-                <option value="good">Good</option>
-                <option value="monitor">Monitor</option>
-                <option value="replace_soon">Replace soon</option>
-                <option value="replaced">Replaced</option>
-              </select>
+              <label>Payment Vch No (optional)</label>
+              <input type="text" id="tr-payment-vch">
             </div>
           </div>
-          <div class="grid3">
-            <div>
-              <label>Next service due</label>
-              <input type="date" id="tr-next-service" required>
-            </div>
-            <div>
-              <label>Replacement date (optional)</label>
-              <input type="date" id="tr-replacement-date">
-            </div>
-            <div>
-              <label>Cost (₹, optional)</label>
-              <input type="number" id="tr-cost" placeholder="0">
-            </div>
+          <label>Source doc (optional)</label>
+          <input type="text" id="tr-source-doc" placeholder="e.g. Tyre 33 (2026)">
+          <div style="display:flex; gap:10px;">
+            <button type="submit" class="btn-secondary" id="tr-submit-btn">Add entry</button>
+            <button type="button" class="btn-secondary" id="tr-cancel-edit" style="display:none;">Cancel edit</button>
           </div>
-          <label>Notes (optional)</label>
-          <input type="text" id="tr-notes" placeholder="Brand, wear pattern, mechanic, etc.">
-          <button type="submit" class="btn-secondary">Add entry</button>
         </form>
       </div>
       <div class="panel">
-        <h3>Tire history</h3>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+          <h3 style="margin:0;">Transaction log</h3>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <select id="tr-filter-vehicle" style="width:auto;margin:0;padding:8px 10px;">
+              <option value="">All vehicles</option>
+            </select>
+            <select id="tr-filter-year" style="width:auto;margin:0;padding:8px 10px;">
+              <option value="">All years</option>
+            </select>
+            <button type="button" class="btn-secondary" id="tr-download-btn">Download Excel</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Inspected</th><th>Vehicle</th><th>Position</th><th>Tread (mm)</th><th>Odometer</th><th>Status</th><th>Next service</th><th>Cost</th><th>Notes</th></tr></thead>
-          <tbody id="tr-table"><tr class="empty-row"><td colspan="9">Loading…</td></tr></tbody>
+          <thead><tr><th>Date</th><th>Vehicle No</th><th>Type</th><th>Service</th><th>Vendor</th><th>Bill/Vch</th><th>Description</th><th>Amount</th><th>Payment date</th><th>Payment Vch</th><th>Source doc</th><th></th></tr></thead>
+          <tbody id="tr-table"><tr class="empty-row"><td colspan="12">Loading…</td></tr></tbody>
         </table>
+        </div>
       </div>
     </section>
 
@@ -563,6 +559,22 @@ async function gasInsert(table, data){
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action:'insert', table, token: currentToken, data })
+    });
+    if(!res.ok) return { error: `Server responded with status ${res.status}` };
+    return await res.json();
+  }catch(err){
+    return { error: err.message || 'Network error while saving' };
+  }
+}
+/* Requires the Apps Script backend to support an "update" action — see the
+   setup notes for the snippet to add if it doesn't already. */
+async function gasUpdate(table, id, data){
+  if(!GAS_CONFIGURED) return { error: GAS_SETUP_MSG };
+  try{
+    const res = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action:'update', table, id, token: currentToken, data })
     });
     if(!res.ok) return { error: `Server responded with status ${res.status}` };
     return await res.json();
@@ -764,109 +776,186 @@ async function loadRepairs(){
 
 /* ---------- TIRES ---------- */
 const trForm = document.getElementById('tr-form');
+const trIdField = document.getElementById('tr-id');
+const trSubmitBtn = document.getElementById('tr-submit-btn');
+const trCancelBtn = document.getElementById('tr-cancel-edit');
+let tireRows = []; /* cache of the last loaded rows, keyed by id, used to populate the edit form */
+
+function readTireForm(){
+  return {
+    service_date: document.getElementById('tr-date').value,
+    vehicle_number: document.getElementById('tr-vehicle').value.trim(),
+    vehicle_type: document.getElementById('tr-vtype').value.trim(),
+    service_type: document.getElementById('tr-service-type').value,
+    vendor: document.getElementById('tr-vendor').value.trim(),
+    bill_vch_no: document.getElementById('tr-bill-no').value.trim(),
+    description: document.getElementById('tr-description').value.trim(),
+    amount: document.getElementById('tr-amount').value ? Number(document.getElementById('tr-amount').value) : null,
+    payment_date: document.getElementById('tr-payment-date').value || null,
+    payment_vch_no: document.getElementById('tr-payment-vch').value.trim(),
+    source_doc: document.getElementById('tr-source-doc').value.trim()
+  };
+}
+
+function resetTireForm(){
+  trForm.reset();
+  trIdField.value = '';
+  trSubmitBtn.textContent = 'Add entry';
+  trCancelBtn.style.display = 'none';
+  document.getElementById('tr-form-title').textContent = 'Log a tyre transaction';
+}
+
+trCancelBtn.addEventListener('click', resetTireForm);
+
 trForm.addEventListener('submit', async (e)=>{
   e.preventDefault();
-  const entry = {
-    vehicle_number: document.getElementById('tr-vehicle').value.trim(),
-    tire_position: document.getElementById('tr-position').value,
-    inspection_date: document.getElementById('tr-inspection-date').value,
-    tread_depth_mm: document.getElementById('tr-tread').value ? Number(document.getElementById('tr-tread').value) : null,
-    odometer_km: document.getElementById('tr-odometer').value ? Number(document.getElementById('tr-odometer').value) : null,
-    status: document.getElementById('tr-status').value,
-    next_service_due: document.getElementById('tr-next-service').value,
-    replacement_date: document.getElementById('tr-replacement-date').value || null,
-    cost: document.getElementById('tr-cost').value ? Number(document.getElementById('tr-cost').value) : null,
-    notes: document.getElementById('tr-notes').value.trim()
-  };
-  const result = await gasInsert('tires', entry);
+  const entry = readTireForm();
+  const editingId = trIdField.value;
+  const result = editingId
+    ? await gasUpdate('tires', editingId, entry)
+    : await gasInsert('tires', entry);
   if(result.error){ showToast('Could not save — ' + result.error); return; }
-  trForm.reset();
-  showToast('Entry added');
+  resetTireForm();
+  showToast(editingId ? 'Entry updated' : 'Entry added');
   loadTires();
 });
 
-const TIRE_POSITION_LABEL = {
-  front_left:'Front Left', front_right:'Front Right',
-  rear_left:'Rear Left', rear_right:'Rear Right',
-  rear_left_inner:'Rear Left Inner', rear_right_inner:'Rear Right Inner',
-  spare:'Spare'
-};
-function tirePositionLabel(p){ return TIRE_POSITION_LABEL[p] || esc(p); }
-
-function tireStatusHtml(status){
-  const map = { good:'done', monitor:'pending', replace_soon:'open', replaced:'done' };
-  const label = { good:'Good', monitor:'Monitor', replace_soon:'Replace soon', replaced:'Replaced' };
-  const cls = map[status] || 'pending';
-  return `<span class="stamp ${cls}">${label[status] || status}</span>`;
+/* Populate the form with an existing row so the dept head can edit it */
+function startEditTire(id){
+  const row = tireRows.find(r => String(r.id) === String(id));
+  if(!row){ showToast('Could not find that entry to edit'); return; }
+  trIdField.value = row.id;
+  document.getElementById('tr-date').value = row.service_date || '';
+  document.getElementById('tr-vehicle').value = row.vehicle_number || '';
+  document.getElementById('tr-vtype').value = row.vehicle_type || '';
+  document.getElementById('tr-service-type').value = row.service_type || 'new';
+  document.getElementById('tr-vendor').value = row.vendor || '';
+  document.getElementById('tr-bill-no').value = row.bill_vch_no || '';
+  document.getElementById('tr-description').value = row.description || '';
+  document.getElementById('tr-amount').value = row.amount != null ? row.amount : '';
+  document.getElementById('tr-payment-date').value = row.payment_date || '';
+  document.getElementById('tr-payment-vch').value = row.payment_vch_no || '';
+  document.getElementById('tr-source-doc').value = row.source_doc || '';
+  trSubmitBtn.textContent = 'Save changes';
+  trCancelBtn.style.display = 'inline-block';
+  document.getElementById('tr-form-title').textContent = 'Editing entry #' + row.id;
+  trForm.scrollIntoView({ behavior:'smooth', block:'start' });
 }
 
-/* Days between today and a yyyy-mm-dd date (negative = overdue) */
-function daysUntil(dateStr){
-  if(!dateStr) return null;
-  const today = new Date(); today.setHours(0,0,0,0);
-  const target = new Date(dateStr+'T00:00:00');
-  return Math.round((target - today) / 86400000);
-}
+/* Delegate clicks on Edit buttons rendered inside the table body */
+document.getElementById('tr-table').addEventListener('click', (e)=>{
+  const btn = e.target.closest('[data-edit-id]');
+  if(btn) startEditTire(btn.dataset.editId);
+});
 
-const TIRE_DUE_SOON_WINDOW_DAYS = 14;
-
-function nextServiceHtml(dateStr, status){
-  if(status === 'replaced') return `${fmtDate(dateStr)}`;
-  const d = daysUntil(dateStr);
-  if(d === null) return '—';
-  if(d < 0) return `${fmtDate(dateStr)} <span class="stamp open">Overdue</span>`;
-  if(d <= TIRE_DUE_SOON_WINDOW_DAYS) return `${fmtDate(dateStr)} <span class="stamp pending">Due soon</span>`;
-  return `${fmtDate(dateStr)} <span class="stamp done">OK</span>`;
-}
-
-function updateTireAlertBanner(data){
-  const banner = document.getElementById('tire-alert-banner');
-  const active = data.filter(r => r.status !== 'replaced' && r.next_service_due);
-  const overdue = active.filter(r => daysUntil(r.next_service_due) < 0);
-  const dueSoon = active.filter(r => {
-    const d = daysUntil(r.next_service_due);
-    return d >= 0 && d <= TIRE_DUE_SOON_WINDOW_DAYS;
-  });
-  if(overdue.length === 0 && dueSoon.length === 0){
-    banner.style.display = 'none';
-    return;
-  }
-  const parts = [];
-  if(overdue.length) parts.push(`<strong>${overdue.length}</strong> tire${overdue.length>1?'s':''} overdue for service`);
-  if(dueSoon.length) parts.push(`<strong>${dueSoon.length}</strong> due within ${TIRE_DUE_SOON_WINDOW_DAYS} days`);
-  banner.innerHTML = parts.join(' &nbsp;•&nbsp; ');
-  banner.classList.toggle('danger', overdue.length > 0);
-  banner.style.display = 'block';
+const SERVICE_TYPE_LABEL = { new:'New', resoling:'Resoling', new_tube:'New Tube' };
+const SERVICE_TYPE_STAMP = { new:'done', resoling:'pending', new_tube:'open' };
+function serviceTypeHtml(t){
+  const cls = SERVICE_TYPE_STAMP[t] || 'pending';
+  return `<span class="stamp ${cls}">${SERVICE_TYPE_LABEL[t] || esc(t)}</span>`;
 }
 
 async function loadTires(){
   const tbody = document.getElementById('tr-table');
   const result = await gasList('tires');
   const data = result.data, error = result.error;
-  if(error){
-    tbody.innerHTML = `<tr class="error-row"><td colspan="9">Could not load — ${esc(error)}</td></tr>`;
-    document.getElementById('tire-alert-banner').style.display = 'none';
+  if(error){ tbody.innerHTML = `<tr class="error-row"><td colspan="12">Could not load — ${esc(error)}</td></tr>`; return; }
+  tireRows = data || [];
+  populateTireFilters(tireRows);
+  if(tireRows.length===0){ tbody.innerHTML = `<tr class="empty-row"><td colspan="12">No entries yet. Add the first one above.</td></tr>`; return; }
+  applyTireFilters();
+}
+
+/* Fill the vehicle/year dropdowns from whatever's currently loaded,
+   keeping the person's current selection if it's still valid. */
+function populateTireFilters(data){
+  const vehicleSel = document.getElementById('tr-filter-vehicle');
+  const yearSel = document.getElementById('tr-filter-year');
+  const prevVehicle = vehicleSel.value;
+  const prevYear = yearSel.value;
+  const vehicles = [...new Set(data.map(r=>r.vehicle_number).filter(Boolean))].sort();
+  const years = [...new Set(data.map(r=> r.service_date ? new Date(r.service_date+'T00:00:00').getFullYear() : null).filter(Boolean))].sort((a,b)=>b-a);
+  vehicleSel.innerHTML = '<option value="">All vehicles</option>' + vehicles.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  yearSel.innerHTML = '<option value="">All years</option>' + years.map(y=>`<option value="${y}">${y}</option>`).join('');
+  if(vehicles.includes(prevVehicle)) vehicleSel.value = prevVehicle;
+  if(years.map(String).includes(prevYear)) yearSel.value = prevYear;
+}
+
+/* Rows matching the current vehicle/year filters, newest first */
+function getFilteredTireRows(){
+  const vehicle = document.getElementById('tr-filter-vehicle').value;
+  const year = document.getElementById('tr-filter-year').value;
+  return tireRows.filter(r=>{
+    if(vehicle && r.vehicle_number !== vehicle) return false;
+    if(year){
+      const rYear = r.service_date ? new Date(r.service_date+'T00:00:00').getFullYear() : null;
+      if(String(rYear) !== year) return false;
+    }
+    return true;
+  }).slice().sort((a,b) => (a.service_date||'') < (b.service_date||'') ? 1 : -1);
+}
+
+function applyTireFilters(){
+  renderTireTable(getFilteredTireRows());
+}
+
+function renderTireTable(rows){
+  const tbody = document.getElementById('tr-table');
+  if(!rows || rows.length===0){
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="12">No entries match this filter.</td></tr>`;
     return;
   }
-  if(!data || data.length===0){
-    tbody.innerHTML = `<tr class="empty-row"><td colspan="9">No entries yet. Add the first one above.</td></tr>`;
-    document.getElementById('tire-alert-banner').style.display = 'none';
-    return;
-  }
-  updateTireAlertBanner(data);
-  tbody.innerHTML = data.map(r => `
+  const canEdit = currentRole === 'dept_head';
+  tbody.innerHTML = rows.map(r => `
     <tr>
-      <td>${fmtDate(r.inspection_date)}</td>
+      <td>${fmtDate(r.service_date)}</td>
       <td>${esc(r.vehicle_number)}</td>
-      <td>${tirePositionLabel(r.tire_position)}</td>
-      <td>${r.tread_depth_mm != null ? r.tread_depth_mm : '—'}</td>
-      <td>${r.odometer_km != null ? r.odometer_km.toLocaleString('en-IN') : '—'}</td>
-      <td>${tireStatusHtml(r.status)}</td>
-      <td>${nextServiceHtml(r.next_service_due, r.status)}</td>
-      <td>${r.cost != null ? '₹'+r.cost : '—'}</td>
-      <td>${esc(r.notes) || '—'}</td>
+      <td>${esc(r.vehicle_type)}</td>
+      <td>${serviceTypeHtml(r.service_type)}</td>
+      <td>${esc(r.vendor) || '—'}</td>
+      <td>${esc(r.bill_vch_no) || '—'}</td>
+      <td>${esc(r.description) || '—'}</td>
+      <td>${r.amount != null ? '₹'+Number(r.amount).toLocaleString('en-IN') : '—'}</td>
+      <td>${r.payment_date ? fmtDate(r.payment_date) : '—'}</td>
+      <td>${esc(r.payment_vch_no) || '—'}</td>
+      <td>${esc(r.source_doc) || '—'}</td>
+      <td>${canEdit && r.id != null ? `<button type="button" class="btn-secondary" data-edit-id="${esc(r.id)}" style="padding:5px 10px;font-size:12px;">Edit</button>` : ''}</td>
     </tr>`).join('');
 }
+
+document.getElementById('tr-filter-vehicle').addEventListener('change', applyTireFilters);
+document.getElementById('tr-filter-year').addEventListener('change', applyTireFilters);
+
+/* Export whatever's currently visible (respecting the active filters) to a real .xlsx file */
+function exportTiresToExcel(){
+  const rows = getFilteredTireRows();
+  if(!rows.length){ showToast('No rows to export'); return; }
+  const sheetData = rows.map(r => ({
+    'Date': r.service_date || '',
+    'Vehicle No': r.vehicle_number || '',
+    'Vehicle Type': r.vehicle_type || '',
+    'Service Type': SERVICE_TYPE_LABEL[r.service_type] || r.service_type || '',
+    'Vendor': r.vendor || '',
+    'Bill/Vch No': r.bill_vch_no || '',
+    'Description': r.description || '',
+    'Amount (Rs.)': r.amount != null ? Number(r.amount) : '',
+    'Payment Date': r.payment_date || '',
+    'Payment Vch No': r.payment_vch_no || '',
+    'Source Doc': r.source_doc || ''
+  }));
+  const ws = XLSX.utils.json_to_sheet(sheetData);
+  ws['!cols'] = [10,12,12,12,16,12,32,12,12,12,16].map(w=>({wch:w}));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Tyre Tracking');
+  const vehicle = document.getElementById('tr-filter-vehicle').value;
+  const year = document.getElementById('tr-filter-year').value;
+  let filename = 'tyre-tracking';
+  if(vehicle) filename += '-' + vehicle;
+  if(year) filename += '-' + year;
+  filename += '.xlsx';
+  XLSX.writeFile(wb, filename);
+}
+document.getElementById('tr-download-btn').addEventListener('click', exportTiresToExcel);
 
 /* ---------- ELECTRICITY ---------- */
 const elForm = document.getElementById('el-form');
