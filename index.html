@@ -223,6 +223,21 @@
     margin-bottom:24px;
     display:none;
   }
+  .alert-banner{
+    border-radius:var(--radius);
+    font-size:13px;
+    padding:12px 16px;
+    margin-bottom:24px;
+    display:none;
+    border:1px solid var(--gold);
+    background:rgba(184,137,43,0.08);
+    color:#8a6620;
+  }
+  .alert-banner.danger{
+    border-color:var(--red);
+    background:rgba(163,59,46,0.08);
+    color:var(--red);
+  }
 </style>
 </head>
 <body>
@@ -260,6 +275,7 @@
   <nav class="tabs">
     <button class="tab-btn active" data-tab="housekeeping">Housekeeping</button>
     <button class="tab-btn" data-tab="repairs">Vehicle Repairs</button>
+    <button class="tab-btn" data-tab="tires">Tire Tracking</button>
     <button class="tab-btn" data-tab="electricity">Electricity Log</button>
     <button class="tab-btn" data-tab="waterflow">Water Flow</button>
   </nav>
@@ -367,6 +383,84 @@
         <table>
           <thead><tr><th>Reported</th><th>Vehicle</th><th>Issue</th><th>Status</th><th>Cost</th><th>Notes</th></tr></thead>
           <tbody id="rp-table"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TIRES -->
+    <section id="tab-tires" class="tab-panel" style="display:none">
+      <div class="section-head">
+        <div><span class="eyebrow">Fleet record</span><h2>Bus Tire Tracking</h2></div>
+      </div>
+      <div id="tire-alert-banner" class="alert-banner"></div>
+      <div class="panel">
+        <h3>Log a tire check</h3>
+        <form id="tr-form">
+          <div class="grid3">
+            <div>
+              <label>Vehicle number</label>
+              <input type="text" id="tr-vehicle" placeholder="e.g. WB 51 A 1234" required>
+            </div>
+            <div>
+              <label>Tire position</label>
+              <select id="tr-position">
+                <option value="front_left">Front Left</option>
+                <option value="front_right">Front Right</option>
+                <option value="rear_left">Rear Left</option>
+                <option value="rear_right">Rear Right</option>
+                <option value="rear_left_inner">Rear Left Inner</option>
+                <option value="rear_right_inner">Rear Right Inner</option>
+                <option value="spare">Spare</option>
+              </select>
+            </div>
+            <div>
+              <label>Inspection date</label>
+              <input type="date" id="tr-inspection-date" required>
+            </div>
+          </div>
+          <div class="grid3">
+            <div>
+              <label>Tread depth (mm)</label>
+              <input type="number" step="0.1" id="tr-tread" placeholder="e.g. 4.5" required>
+            </div>
+            <div>
+              <label>Odometer (km, optional)</label>
+              <input type="number" id="tr-odometer" placeholder="e.g. 82150">
+            </div>
+            <div>
+              <label>Status</label>
+              <select id="tr-status">
+                <option value="good">Good</option>
+                <option value="monitor">Monitor</option>
+                <option value="replace_soon">Replace soon</option>
+                <option value="replaced">Replaced</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid3">
+            <div>
+              <label>Next service due</label>
+              <input type="date" id="tr-next-service" required>
+            </div>
+            <div>
+              <label>Replacement date (optional)</label>
+              <input type="date" id="tr-replacement-date">
+            </div>
+            <div>
+              <label>Cost (₹, optional)</label>
+              <input type="number" id="tr-cost" placeholder="0">
+            </div>
+          </div>
+          <label>Notes (optional)</label>
+          <input type="text" id="tr-notes" placeholder="Brand, wear pattern, mechanic, etc.">
+          <button type="submit" class="btn-secondary">Add entry</button>
+        </form>
+      </div>
+      <div class="panel">
+        <h3>Tire history</h3>
+        <table>
+          <thead><tr><th>Inspected</th><th>Vehicle</th><th>Position</th><th>Tread (mm)</th><th>Odometer</th><th>Status</th><th>Next service</th><th>Cost</th><th>Notes</th></tr></thead>
+          <tbody id="tr-table"><tr class="empty-row"><td colspan="9">Loading…</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -545,7 +639,7 @@ async function enterApp(session){
   document.getElementById('who-email').textContent = user.email + (currentRole === 'dept_head' ? ' (Dept Head)' : ' (View only)');
 
   if(currentRole !== 'dept_head'){
-    document.querySelectorAll('#hk-form, #rp-form, #el-form').forEach(f=>{
+    document.querySelectorAll('#hk-form, #rp-form, #tr-form, #el-form').forEach(f=>{
       f.style.display='none';
       const note = document.createElement('p');
       note.className='helper';
@@ -564,6 +658,7 @@ async function enterApp(session){
 
   loadHousekeeping();
   loadRepairs();
+  loadTires();
   loadElectricity();
 }
 
@@ -662,6 +757,112 @@ async function loadRepairs(){
       <td>${esc(r.vehicle_number)}</td>
       <td>${esc(r.issue)}</td>
       <td>${stampHtml(r.status)}</td>
+      <td>${r.cost != null ? '₹'+r.cost : '—'}</td>
+      <td>${esc(r.notes) || '—'}</td>
+    </tr>`).join('');
+}
+
+/* ---------- TIRES ---------- */
+const trForm = document.getElementById('tr-form');
+trForm.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const entry = {
+    vehicle_number: document.getElementById('tr-vehicle').value.trim(),
+    tire_position: document.getElementById('tr-position').value,
+    inspection_date: document.getElementById('tr-inspection-date').value,
+    tread_depth_mm: document.getElementById('tr-tread').value ? Number(document.getElementById('tr-tread').value) : null,
+    odometer_km: document.getElementById('tr-odometer').value ? Number(document.getElementById('tr-odometer').value) : null,
+    status: document.getElementById('tr-status').value,
+    next_service_due: document.getElementById('tr-next-service').value,
+    replacement_date: document.getElementById('tr-replacement-date').value || null,
+    cost: document.getElementById('tr-cost').value ? Number(document.getElementById('tr-cost').value) : null,
+    notes: document.getElementById('tr-notes').value.trim()
+  };
+  const result = await gasInsert('tires', entry);
+  if(result.error){ showToast('Could not save — ' + result.error); return; }
+  trForm.reset();
+  showToast('Entry added');
+  loadTires();
+});
+
+const TIRE_POSITION_LABEL = {
+  front_left:'Front Left', front_right:'Front Right',
+  rear_left:'Rear Left', rear_right:'Rear Right',
+  rear_left_inner:'Rear Left Inner', rear_right_inner:'Rear Right Inner',
+  spare:'Spare'
+};
+function tirePositionLabel(p){ return TIRE_POSITION_LABEL[p] || esc(p); }
+
+function tireStatusHtml(status){
+  const map = { good:'done', monitor:'pending', replace_soon:'open', replaced:'done' };
+  const label = { good:'Good', monitor:'Monitor', replace_soon:'Replace soon', replaced:'Replaced' };
+  const cls = map[status] || 'pending';
+  return `<span class="stamp ${cls}">${label[status] || status}</span>`;
+}
+
+/* Days between today and a yyyy-mm-dd date (negative = overdue) */
+function daysUntil(dateStr){
+  if(!dateStr) return null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const target = new Date(dateStr+'T00:00:00');
+  return Math.round((target - today) / 86400000);
+}
+
+const TIRE_DUE_SOON_WINDOW_DAYS = 14;
+
+function nextServiceHtml(dateStr, status){
+  if(status === 'replaced') return `${fmtDate(dateStr)}`;
+  const d = daysUntil(dateStr);
+  if(d === null) return '—';
+  if(d < 0) return `${fmtDate(dateStr)} <span class="stamp open">Overdue</span>`;
+  if(d <= TIRE_DUE_SOON_WINDOW_DAYS) return `${fmtDate(dateStr)} <span class="stamp pending">Due soon</span>`;
+  return `${fmtDate(dateStr)} <span class="stamp done">OK</span>`;
+}
+
+function updateTireAlertBanner(data){
+  const banner = document.getElementById('tire-alert-banner');
+  const active = data.filter(r => r.status !== 'replaced' && r.next_service_due);
+  const overdue = active.filter(r => daysUntil(r.next_service_due) < 0);
+  const dueSoon = active.filter(r => {
+    const d = daysUntil(r.next_service_due);
+    return d >= 0 && d <= TIRE_DUE_SOON_WINDOW_DAYS;
+  });
+  if(overdue.length === 0 && dueSoon.length === 0){
+    banner.style.display = 'none';
+    return;
+  }
+  const parts = [];
+  if(overdue.length) parts.push(`<strong>${overdue.length}</strong> tire${overdue.length>1?'s':''} overdue for service`);
+  if(dueSoon.length) parts.push(`<strong>${dueSoon.length}</strong> due within ${TIRE_DUE_SOON_WINDOW_DAYS} days`);
+  banner.innerHTML = parts.join(' &nbsp;•&nbsp; ');
+  banner.classList.toggle('danger', overdue.length > 0);
+  banner.style.display = 'block';
+}
+
+async function loadTires(){
+  const tbody = document.getElementById('tr-table');
+  const result = await gasList('tires');
+  const data = result.data, error = result.error;
+  if(error){
+    tbody.innerHTML = `<tr class="error-row"><td colspan="9">Could not load — ${esc(error)}</td></tr>`;
+    document.getElementById('tire-alert-banner').style.display = 'none';
+    return;
+  }
+  if(!data || data.length===0){
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="9">No entries yet. Add the first one above.</td></tr>`;
+    document.getElementById('tire-alert-banner').style.display = 'none';
+    return;
+  }
+  updateTireAlertBanner(data);
+  tbody.innerHTML = data.map(r => `
+    <tr>
+      <td>${fmtDate(r.inspection_date)}</td>
+      <td>${esc(r.vehicle_number)}</td>
+      <td>${tirePositionLabel(r.tire_position)}</td>
+      <td>${r.tread_depth_mm != null ? r.tread_depth_mm : '—'}</td>
+      <td>${r.odometer_km != null ? r.odometer_km.toLocaleString('en-IN') : '—'}</td>
+      <td>${tireStatusHtml(r.status)}</td>
+      <td>${nextServiceHtml(r.next_service_due, r.status)}</td>
       <td>${r.cost != null ? '₹'+r.cost : '—'}</td>
       <td>${esc(r.notes) || '—'}</td>
     </tr>`).join('');
